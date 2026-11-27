@@ -4,6 +4,7 @@ import Dashboard from '@/pages/Dashboard'
 import GenerateEP from '@/pages/GenerateEP'
 import Settings from '@/pages/Settings'
 import EPCardTheme from '@/pages/EPCardTheme'
+import Donations from '@/pages/Donations'
 import PrivateRoute from '@/components/PrivateRoute'
 import PublicRoute from '@/components/PublicRoute'
 import AppLayout from '@/components/layout/AppLayout'
@@ -17,6 +18,7 @@ export default function App() {
         <Route element={<PrivateRoute><AppLayout /></PrivateRoute>}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/generate-ep" element={<GenerateEP />} />
+          <Route path="/donations" element={<Donations />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/ep-theme" element={<EPCardTheme />} />
         </Route>

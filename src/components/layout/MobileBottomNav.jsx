@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Sparkles, Settings } from 'lucide-react'
+import { LayoutDashboard, Sparkles, HandCoins, Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { to: '/dashboard',   label: 'Dashboard',   icon: LayoutDashboard },
   { to: '/generate-ep', label: 'Generate EP', icon: Sparkles },
+  { to: '/donations',   label: 'Donations',   icon: HandCoins },
   { to: '/settings',    label: 'Settings',    icon: Settings },
 ]
 
