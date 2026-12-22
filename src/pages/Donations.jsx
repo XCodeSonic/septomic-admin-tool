@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 // Septomic 2026-11-27: E-point donations sent from the mobile Donate window (Maya QR).
 // Check each transfer in the Maya app (amount + reference number) before confirming.
 // The API (admin/donation_*.php) checks the admin again on every call.
+// Septomic 2026-12-23: a request can be for Chips (sent from the game's Chips window, Currency 1). It is checked and
+// confirmed here like any other; the player then gets chips, not E-Points, and no top-up code is made.
 
 const FILTERS = [
   { key: 'pending',   label: 'Pending' },
@@ -33,6 +35,15 @@ const QUICK_REASONS = [
   'The amount does not match the transfer',
   'This reference number was already used',
 ]
+
+const CURRENCIES = [
+  { key: 'all',   label: 'All' },
+  { key: 'ep',    label: 'E-Points' },
+  { key: 'chips', label: 'Chips' },
+]
+
+const isChips = (r) => r?.Currency === 1
+const unitOf  = (r) => (isChips(r) ? 'chips' : 'E-Points')
 
 const peso = (n) => '₱' + Number(n || 0).toLocaleString('en-US')
 const num  = (n) => Number(n || 0).toLocaleString('en-US')
@@ -63,6 +74,7 @@ function CopyButton({ text }) {
 
 export default function Donations() {
   const [filter, setFilter]           = useState('pending')
+  const [currency, setCurrency]       = useState('all')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch]           = useState('')
   const [rows, setRows]               = useState([])
@@ -86,7 +98,7 @@ export default function Donations() {
 
   // the request sets no state itself; its result is applied in the promise callbacks
   const load = useCallback((pageToLoad = 1) => {
-    return api.get('/admin/donation_list.php', { params: { status: filter, search, page: pageToLoad, limit: 50 } })
+    return api.get('/admin/donation_list.php', { params: { status: filter, currency, search, page: pageToLoad, limit: 50 } })
       .then((res) => {
         if (!res.data.success) throw new Error(res.data.message)
         setRows((prev) => (pageToLoad === 1 ? res.data.rows : [...prev, ...res.data.rows]))
@@ -98,7 +110,7 @@ export default function Donations() {
       })
       .catch((err) => setError(errorText(err, 'Could not load donations')))
       .finally(() => setLoading(false))
-  }, [filter, search])
+  }, [filter, currency, search])
 
   useEffect(() => {
     const t = setTimeout(() => load(1), 0)   // the first page, again when the filter / search changes
@@ -114,6 +126,7 @@ export default function Donations() {
 
   const reload = (pageToLoad = 1) => { setLoading(true); load(pageToLoad) }
   const pickFilter = (key) => { if (key !== filter) { setLoading(true); setFilter(key) } }
+  const pickCurrency = (key) => { if (key !== currency) { setLoading(true); setCurrency(key) } }
 
   const done = (message) => {
     setNotice(message)
@@ -149,6 +162,7 @@ export default function Donations() {
               ['Rejected', num(stats.rejected), 'text-red-600'],
               ['Confirmed total', peso(stats.amountConfirmed), 'text-foreground'],
               ['E-Points given', num(stats.epointsGiven), 'text-foreground'],
+              ...(config?.chipsSupported ? [['Chips given', num(stats.chipsGiven), 'text-foreground']] : []),
             ].map(([label, value, cls]) => (
               <Card key={label}>
                 <CardContent className="px-4 py-3">
@@ -165,6 +179,10 @@ export default function Donations() {
             <span>Donations: <b className={config.enabled ? 'text-emerald-600' : 'text-red-600'}>{config.enabled ? 'OPEN' : 'CLOSED'}</b></span>
             <span>Rate: <b className="text-foreground">₱1 = {num(config.rate)} E-Points</b></span>
             <span>Amount: <b className="text-foreground">{peso(config.minAmount)} – {peso(config.maxAmount)}</b></span>
+            {config.chipsSupported && (
+              <span>Chips: <b className={config.chipsEnabled ? 'text-emerald-600' : 'text-red-600'}>{config.chipsEnabled ? 'OPEN' : 'CLOSED'}</b>
+                {' '}· <b className="text-foreground">₱1 = {num(config.chipRate)} chips</b> · from <b className="text-foreground">{peso(config.chipMin)}</b></span>
+            )}
             <span>Refreshes every 30 s</span>
           </div>
         )}
@@ -189,6 +207,23 @@ export default function Donations() {
               </button>
             ))}
           </div>
+          {config?.chipsSupported && (
+            <div className="flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1">
+              {CURRENCIES.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => pickCurrency(c.key)}
+                  className={cn(
+                    'h-8 rounded-lg px-3 text-[13px] font-medium transition-colors',
+                    currency === c.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="relative sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -233,6 +268,12 @@ export default function Donations() {
                       <span className="text-[12px] text-muted-foreground">#{r.DonationID}</span>
                       <span className="text-[17px] font-semibold tracking-tight text-foreground">{peso(r.Amount)}</span>
                       <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1', st.cls)}>{st.label}</span>
+                      {config?.chipsSupported && (
+                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1',
+                          isChips(r) ? 'bg-rose-500/10 text-rose-700 ring-rose-500/20' : 'bg-sky-500/10 text-sky-700 ring-sky-500/20')}>
+                          {isChips(r) ? 'Chips' : 'E-Points'}
+                        </span>
+                      )}
                       {r.AccountConfirmed === 0 && r.Status === 0 && (
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">first donation</span>
                       )}
@@ -247,7 +288,7 @@ export default function Donations() {
                     </div>
                     {r.Status !== 0 && (
                       <div className="text-[12px] text-muted-foreground">
-                        {r.Status === 2 ? 'Rejected' : `${num(r.EPoints)} E-Points`}
+                        {r.Status === 2 ? 'Rejected' : `${num(r.EPoints)} ${unitOf(r)}`}
                         {r.AdminUser ? ` by ${r.AdminUser}` : ''}{r.DateDecided ? ` · ${r.DateDecided}` : ''}
                         {r.Status === 3 && r.DateRedeemed ? ` · redeemed ${r.DateRedeemed}` : ''}
                         {r.Code ? <> · code <span className="font-mono">{r.Code}</span></> : null}
@@ -279,7 +320,7 @@ export default function Donations() {
         </div>
       </div>
 
-      <ConfirmDialog key={'c' + (confirmRow?.DonationID ?? 0)} row={confirmRow} rate={config?.rate || 1} onClose={() => setConfirmRow(null)} onDone={done} />
+      <ConfirmDialog key={'c' + (confirmRow?.DonationID ?? 0)} row={confirmRow} rate={(isChips(confirmRow) ? config?.chipRate : config?.rate) || 1} onClose={() => setConfirmRow(null)} onDone={done} />
       <RejectDialog key={'r' + (rejectRow?.DonationID ?? 0)} row={rejectRow} onClose={() => setRejectRow(null)} onDone={done} />
       <SettingsDialog key={settingsOpen ? 'open' : 'closed'} open={settingsOpen} onClose={() => setSettingsOpen(false)} onDone={done} />
     </div>
@@ -292,6 +333,7 @@ function ConfirmDialog({ row, rate, onClose, onDone }) {
   const [checked, setChecked] = useState(false)
   const [busy, setBusy]       = useState(false)
   const [error, setError]     = useState('')
+  const unit = unitOf(row)   // a Chips request gives chips: no top-up code, the player redeems it in the Chips window
 
   const submit = async (e) => {
     e.preventDefault()
@@ -313,7 +355,7 @@ function ConfirmDialog({ row, rate, onClose, onDone }) {
     <Dialog open={!!row} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Confirm donation #{row?.DonationID}</DialogTitle>
+          <DialogTitle>Confirm {isChips(row) ? 'chips cash-in' : 'donation'} #{row?.DonationID}</DialogTitle>
           <DialogDescription>
             {row?.UserID} · {row?.ChaName} · sent {row?.DateRequest}
           </DialogDescription>
@@ -331,7 +373,7 @@ function ConfirmDialog({ row, rate, onClose, onDone }) {
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[13px] font-medium">E-Points to give</label>
+              <label className="text-[13px] font-medium">{isChips(row) ? 'Chips to give' : 'E-Points to give'}</label>
               <Input type="number" min="1" max="100000000" value={ep} onChange={(e) => setEp(e.target.value)} required />
               <p className="text-[11px] text-muted-foreground">Amount × rate ({num(rate)}). Change it if the transfer was different.</p>
             </div>
@@ -346,7 +388,7 @@ function ConfirmDialog({ row, rate, onClose, onDone }) {
             {error && <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{error}</div>}
             <div className="flex gap-2">
               <Button type="submit" className="flex-1" disabled={busy || !checked || !(parseInt(ep, 10) > 0)}>
-                {busy ? 'Confirming…' : `Confirm ${num(parseInt(ep, 10) || 0)} E-Points`}
+                {busy ? 'Confirming…' : `Confirm ${num(parseInt(ep, 10) || 0)} ${unit}`}
               </Button>
               <Button type="button" variant="outline" className="flex-1" onClick={onClose} disabled={busy}>Cancel</Button>
             </div>
